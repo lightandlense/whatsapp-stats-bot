@@ -2,7 +2,7 @@ import 'dotenv/config'
 import { createServer } from 'http'
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from 'fs'
 import { join, dirname } from 'path'
-import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, jidNormalizedUser } from '@whiskeysockets/baileys'
+import { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, jidNormalizedUser } from '@whiskeysockets/baileys'
 import { Boom } from '@hapi/boom'
 import qrcodeTerminal from 'qrcode-terminal'
 import QRCode from 'qrcode'
@@ -183,7 +183,12 @@ async function handleMessage(sock, msg) {
 
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState('./auth_info')
-  const { version } = await fetchLatestBaileysVersion()
+  // WhatsApp 405s any handshake with a retired web version (hit 2026-12-01). Baileys' own
+  // version list lags, so read the live one from web.whatsapp.com first. Both fetchers
+  // swallow their errors (isLatest:false), so log which one actually won.
+  let { version, isLatest } = await fetchLatestWaWebVersion({})
+  if (!isLatest) ({ version, isLatest } = await fetchLatestBaileysVersion())
+  console.log(`[CONFIG] WA web version: ${version.join('.')} (live fetch ok: ${isLatest})`)
 
   const sock = makeWASocket({
     version,
